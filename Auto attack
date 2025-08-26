@@ -1,0 +1,82 @@
+local HttpService = game:GetService("HttpService")
+
+local lastRemote, lastAttackArgs
+
+-- Hook để bắt remote thật khi bạn tấn công
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+    local method = getnamecallmethod()
+    if method == "FireServer" and not checkcaller() then
+        if self.Name == "ByteNetReliable" then
+            local args = {...}
+            lastRemote = self
+            lastAttackArgs = {}
+            for i,v in ipairs(args) do
+                if typeof(v) == "table" then
+                    local clone = {}
+                    for k,val in pairs(v) do
+                        clone[k] = val
+                    end
+                    lastAttackArgs[i] = clone
+                else
+                    lastAttackArgs[i] = v
+                end
+            end
+            warn("[DEBUG] Đã bắt được 1 lần attack ✅")
+        end
+    end
+    return oldNamecall(self, ...)
+end)
+
+-- Hàm random hóa timestamp và ID
+local function randomizeArgs(tbl)
+    for k,v in pairs(tbl) do
+        if typeof(v) == "number" and v > 1e9 and v < 2e9 then
+            -- Timestamp kiểu os.time()
+            tbl[k] = os.time()
+        elseif typeof(v) == "number" and math.abs(v - tick()) < 5 then
+            -- Float tick()
+            tbl[k] = tick()
+        elseif typeof(v) == "string" and #v > 8 then
+            if string.match(v, "%-") then
+                tbl[k] = HttpService:GenerateGUID(false) -- GUID mới
+            else
+                tbl[k] = tostring(math.random(100000,999999)) .. tostring(os.time())
+            end
+        elseif typeof(v) == "table" then
+            randomizeArgs(v) -- xử lý đệ quy
+        end
+    end
+end
+
+-- Hàm gửi lại attack
+local function replayAttack()
+    if not lastRemote or not lastAttackArgs then
+        warn("⚠️ Chưa có dữ liệu attack nào!")
+        return false
+    end
+    
+    local args = {}
+    for i,v in ipairs(lastAttackArgs) do
+        if typeof(v) == "table" then
+            args[i] = {}
+            for k,val in pairs(v) do
+                args[i][k] = val
+            end
+            randomizeArgs(args[i])
+        else
+            args[i] = v
+        end
+    end
+    
+    randomizeArgs(args)
+    lastRemote:FireServer(unpack(args))
+    return true
+end
+
+-- Auto spam attack
+task.spawn(function()
+    while task.wait(0.02) do -- chỉnh tốc độ tấn công ở đây
+        replayAttack()
+    end
+end)
